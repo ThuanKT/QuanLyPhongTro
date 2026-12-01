@@ -33,7 +33,7 @@ public class PhongTroDAO {
         ArrayList<PhongTro> list = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
              Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery("SELECT * FROM PhongTro")) {
+             ResultSet rs = stmt.executeQuery("SELECT * FROM KyTucXa")) {
             while (rs.next()) {
                 list.add(new PhongTro(
                         rs.getString("MaPhong"),
@@ -50,7 +50,7 @@ public class PhongTroDAO {
     }
 
     public static boolean themPhong(PhongTro pt) {
-        String sql = "INSERT INTO PhongTro VALUES (?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO KyTucXa VALUES (?, ?, ?, ?, ?)";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, pt.getMaPhong());
@@ -65,7 +65,7 @@ public class PhongTroDAO {
     }
 
     public static boolean suaPhong(PhongTro pt) {
-        String sql = "UPDATE PhongTro SET TenPhong=?, LoaiPhong=?, GiaThueCoBan=?, TrangThai=? WHERE MaPhong=?";
+        String sql = "UPDATE KyTucXa SET TenPhong=?, LoaiPhong=?, GiaThueCoBan=?, TrangThai=? WHERE MaPhong=?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, pt.getTenPhong());
@@ -80,7 +80,7 @@ public class PhongTroDAO {
     }
 
     public static boolean xoaPhong(String maPhong) {
-        String sql = "DELETE FROM PhongTro WHERE MaPhong=?";
+        String sql = "DELETE FROM KyTucXa WHERE MaPhong=?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, maPhong);

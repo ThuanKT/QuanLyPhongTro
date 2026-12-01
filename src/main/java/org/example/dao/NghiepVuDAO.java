@@ -5,7 +5,6 @@ import java.sql.*;
 import java.util.ArrayList;
 
 public class NghiepVuDAO {
-    // --- KHÁCH THUÊ & HỢP ĐỒNG ---
     public static ArrayList<HopDong> layDanhSachHopDong() {
         ArrayList<HopDong> list = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
@@ -19,17 +18,18 @@ public class NghiepVuDAO {
                         rs.getString("TrangThai")
                 ));
             }
-        } catch (SQLException e) { e.printStackTrace(); }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
         return list;
     }
 
-    // Luồng biểu đồ trình tự 2.5.4: Lập hợp đồng mới (Lưu khách -> Lưu HĐ -> Đổi phòng sang Đang thuê)
     public static boolean lapHopDongMoi(KhachThue kt, HopDong hd) {
-        String sqlCheck = "SELECT TrangThai FROM PhongTro WHERE MaPhong = ?";
+        String sqlCheck = "SELECT TrangThai FROM KyTucXa WHERE MaPhong = ?";
         String sqlKhach = "IF NOT EXISTS (SELECT 1 FROM KhachThue WHERE MaKhach = ?) " +
                 "INSERT INTO KhachThue VALUES (?, ?, ?, ?, ?)";
         String sqlHD = "INSERT INTO HopDong VALUES (?, ?, ?, ?, ?, ?, N'Hiệu lực')";
-        String sqlUpdatePhong = "UPDATE PhongTro SET TrangThai = N'Đang thuê' WHERE MaPhong = ?";
+        String sqlUpdatePhong = "UPDATE KyTucXa SET TrangThai = N'Đang thuê' WHERE MaPhong = ?";
 
         try (Connection conn = DatabaseConnection.getConnection()) {
             conn.setAutoCommit(false);
@@ -37,7 +37,7 @@ public class NghiepVuDAO {
                 psCheck.setString(1, hd.getMaPhong());
                 ResultSet rs = psCheck.executeQuery();
                 if (!rs.next() || !rs.getString("TrangThai").equals("Trống")) {
-                    return false; // Phòng không khả dụng
+                    return false;
                 }
             }
 
@@ -79,7 +79,7 @@ public class NghiepVuDAO {
 
     public static boolean thanhLyHopDong(String maHD, String maPhong) {
         String sql1 = "UPDATE HopDong SET TrangThai = N'Đã hủy' WHERE MaHopDong = ?";
-        String sql2 = "UPDATE PhongTro SET TrangThai = N'Trống' WHERE MaPhong = ?";
+        String sql2 = "UPDATE KyTucXa SET TrangThai = N'Trống' WHERE MaPhong = ?";
         try (Connection conn = DatabaseConnection.getConnection()) {
             conn.setAutoCommit(false);
             try (PreparedStatement ps1 = conn.prepareStatement(sql1);
@@ -94,8 +94,11 @@ public class NghiepVuDAO {
                 conn.rollback();
                 return false;
             }
-        } catch (SQLException e) { return false; }
+        } catch (SQLException e) {
+            return false;
+        }
     }
+
     public static boolean suaHopDong(String maHD, Date ngayBD, Date ngayKT, double tienCoc, String trangThai) {
         String sql = "UPDATE HopDong SET NgayBatDau = ?, NgayKetThuc = ?, TienCoc = ?, TrangThai = ? WHERE MaHopDong = ?";
         try (Connection conn = DatabaseConnection.getConnection();
@@ -112,7 +115,6 @@ public class NghiepVuDAO {
         }
     }
 
-    // --- CHỈ SỐ ĐIỆN NƯỚC (IoT & Nhập tay - Mục 2.5.1) ---
     public static ArrayList<ChiSoDienNuoc> layDanhSachChiSo() {
         ArrayList<ChiSoDienNuoc> list = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
@@ -126,7 +128,9 @@ public class NghiepVuDAO {
                         rs.getDouble("ChiSoNuocMoi"), rs.getDate("NgayGhi")
                 ));
             }
-        } catch (SQLException e) { e.printStackTrace(); }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
         return list;
     }
 
@@ -142,10 +146,11 @@ public class NghiepVuDAO {
             ps.setDouble(6, cs.getChiSoNuocCu());
             ps.setDouble(7, cs.getChiSoNuocMoi());
             return ps.executeUpdate() > 0;
-        } catch (SQLException e) { return false; }
+        } catch (SQLException e) {
+            return false;
+        }
     }
 
-    // --- HÓA ĐƠN & THANH TOÁN (Mục 2.5.2 & 2.5.3) ---
     public static ArrayList<HoaDon> layDanhSachHoaDon() {
         ArrayList<HoaDon> list = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
@@ -160,12 +165,15 @@ public class NghiepVuDAO {
                         rs.getDouble("DaThanhToan"), rs.getString("TrangThaiThanhToan")
                 ));
             }
-        } catch (SQLException e) { e.printStackTrace(); }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
         return list;
     }
 
     public static String tuDongLapHoaDon(String maHD, String maPhong, String thangNam, double donGiaDien, double donGiaNuoc, double phiDichVu) {
-        String sqlPhong = "SELECT GiaThueCoBan, TrangThai FROM PhongTro WHERE MaPhong = ?";
+        String sqlPhong = "SELECT GiaThueCoBan, TrangThai FROM KyTucXa WHERE MaPhong = ?";
+        String sqlCheckHD = "SELECT 1 FROM HoaDon WHERE MaPhong = ? AND ThangNam = ?";
         String sqlCS = "SELECT * FROM ChiSoDienNuoc WHERE MaPhong = ? AND ThangNam = ?";
         String sqlInsert = "INSERT INTO HoaDon VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, N'Chưa thanh toán')";
 
@@ -177,6 +185,13 @@ public class NghiepVuDAO {
                 if (!rsP.next()) return "Không tìm thấy phòng!";
                 if (!rsP.getString("TrangThai").equals("Đang thuê")) return "Phòng hiện chưa có khách thuê!";
                 giaPhong = rsP.getDouble("GiaThueCoBan");
+            }
+
+            try (PreparedStatement psCheck = conn.prepareStatement(sqlCheckHD)) {
+                psCheck.setString(1, maPhong);
+                psCheck.setString(2, thangNam);
+                ResultSet rsCheck = psCheck.executeQuery();
+                if (rsCheck.next()) return "Phòng " + maPhong + " đã có hóa đơn tháng " + thangNam + "!";
             }
 
             double dienTieuThu = 0, nuocTieuThu = 0;
@@ -210,7 +225,6 @@ public class NghiepVuDAO {
         }
     }
 
-    // Luồng 2.5.3: Ghi nhận thanh toán (Đã thanh toán / Thanh toán một phần)
     public static boolean ghiNhanThanhToan(String maGD, String maHoaDon, double soTienTra, String hinhThuc) {
         String sqlGet = "SELECT TongTien, DaThanhToan FROM HoaDon WHERE MaHoaDon = ?";
         String sqlUpd = "UPDATE HoaDon SET DaThanhToan = ?, TrangThaiThanhToan = ? WHERE MaHoaDon = ?";
@@ -249,12 +263,13 @@ public class NghiepVuDAO {
                 conn.rollback();
                 return false;
             }
-        } catch (SQLException e) { return false; }
+        } catch (SQLException e) {
+            return false;
+        }
     }
-    // 1. Khách thuê bấm thanh toán -> Chuyển trạng thái hóa đơn thành "Chờ xác nhận" và lưu tạm số tiền khách báo đã chuyển
+
     public static boolean guiYeuCauThanhToan(String maGD, String maHoaDon, double soTienGui, String hinhThuc) {
         String sqlGD = "INSERT INTO GiaoDichThanhToan (MaGiaoDich, MaHoaDon, NgayThanhToan, SoTienTra, HinhThuc) VALUES (?, ?, GETDATE(), ?, ?)";
-        // Lưu tạm thông tin số tiền & hình thức chờ duyệt vào trạng thái hoặc cập nhật trạng thái hóa đơn
         String sqlHD = "UPDATE HoaDon SET TrangThaiThanhToan = N'Chờ xác nhận' WHERE MaHoaDon = ?";
         try (Connection c = DatabaseConnection.getConnection()) {
             c.setAutoCommit(false);
@@ -282,7 +297,6 @@ public class NghiepVuDAO {
         }
     }
 
-    // 2. Chủ trọ bấm nút "Xác nhận thanh toán" -> Cộng số tiền khách gửi vào DaThanhToan và chốt trạng thái
     public static boolean chuTroXacNhanThanhToan(String maHoaDon) {
         String sqlLayGD = "SELECT TOP 1 MaGiaoDich, SoTienTra, HinhThuc FROM GiaoDichThanhToan " +
                 "WHERE MaHoaDon = ? AND HinhThuc LIKE N'%(Chờ duyệt)%' ORDER BY NgayThanhToan DESC";

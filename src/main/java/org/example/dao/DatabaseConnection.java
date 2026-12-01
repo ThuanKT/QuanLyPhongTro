@@ -5,7 +5,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 
 public class DatabaseConnection {
-    private static final String DB_URL = "jdbc:sqlserver://localhost:1433;databaseName=QuanLyPhongTro;encrypt=true;trustServerCertificate=true;";
+    private static final String DB_URL = "jdbc:sqlserver://localhost:1433;databaseName=QuanLyKyTucXa;encrypt=true;trustServerCertificate=true;";
     private static final String USER = "sa";
     private static final String PASS = "123456";
 

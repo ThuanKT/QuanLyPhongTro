@@ -34,18 +34,16 @@ public class KhachThueFrame extends JFrame {
         setLocationRelativeTo(null);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
-        // ==================== PANEL TRÊN (2 HÀNG CHỐNG CHỒNG CHỮ) ====================
         JPanel pnlTop = new JPanel(new GridLayout(2, 1, 5, 5));
         pnlTop.setBorder(BorderFactory.createEmptyBorder(10, 15, 10, 15));
         pnlTop.setBackground(new Color(240, 244, 248));
 
-        // Hàng 1: Chọn phòng & Đăng xuất
         JPanel row1 = new JPanel(new BorderLayout(10, 0));
         row1.setOpaque(false);
 
         JPanel pnlSelectRoom = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         pnlSelectRoom.setOpaque(false);
-        pnlSelectRoom.add(new JLabel("Chọn phòng KTX của bạn:"));
+        pnlSelectRoom.add(new JLabel("Phòng KTX của bạn:"));
         cbChonPhong = new JComboBox<>();
         cbChonPhong.setPreferredSize(new Dimension(240, 28));
         pnlSelectRoom.add(cbChonPhong);
@@ -59,7 +57,6 @@ public class KhachThueFrame extends JFrame {
         row1.add(pnlSelectRoom, BorderLayout.WEST);
         row1.add(btnDangXuat, BorderLayout.EAST);
 
-        // Hàng 2: Thông tin hợp đồng của phòng đang chọn
         lblThongTinHopDong = new JLabel("Hợp đồng: Vui lòng chọn phòng để xem chi tiết.");
         lblThongTinHopDong.setFont(new Font("Arial", Font.BOLD, 13));
         lblThongTinHopDong.setForeground(new Color(0, 102, 204));
@@ -68,17 +65,17 @@ public class KhachThueFrame extends JFrame {
         pnlTop.add(lblThongTinHopDong);
         add(pnlTop, BorderLayout.NORTH);
 
-        // ==================== BẢNG HÓA ĐƠN CỦA PHÒNG ====================
         String[] cols = {"Mã HĐơn", "Tháng/Năm", "Tiền Phòng", "Tiền Điện", "Tiền Nước", "Dịch Vụ", "Tổng Tiền", "Đã Trả", "Còn Nợ", "Trạng Thái"};
         modelHoaDon = new DefaultTableModel(cols, 0) {
             @Override
-            public boolean isCellEditable(int r, int c) { return false; }
+            public boolean isCellEditable(int r, int c) {
+                return false;
+            }
         };
         tblHoaDon = new JTable(modelHoaDon);
         tblHoaDon.setRowHeight(26);
         add(new JScrollPane(tblHoaDon), BorderLayout.CENTER);
 
-        // ==================== PANEL NÚT CHỨC NĂNG DƯỚI CÙNG ====================
         JPanel pnlBottom = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
 
         JButton btnChiTiet = new JButton("Xem Chi Tiết Hóa Đơn");
@@ -98,10 +95,8 @@ public class KhachThueFrame extends JFrame {
         pnlBottom.add(btnTaiLai);
         add(pnlBottom, BorderLayout.SOUTH);
 
-        // Tải danh sách phòng vào ComboBox
         taiDanhSachPhong();
 
-        // Sự kiện đổi phòng / làm mới / xem chi tiết / thanh toán
         cbChonPhong.addActionListener(e -> taiDuLieuTheoPhong());
         btnTaiLai.addActionListener(e -> taiDuLieuTheoPhong());
         btnChiTiet.addActionListener(e -> xemChiTietHoaDon());
@@ -111,16 +106,31 @@ public class KhachThueFrame extends JFrame {
     private void taiDanhSachPhong() {
         cbChonPhong.removeAllItems();
         ArrayList<PhongTro> list = PhongTroDAO.layDanhSachPhong();
-        for (PhongTro p : list) {
-            cbChonPhong.addItem(p.getMaPhong() + " - " + p.getTenPhong());
-        }
-        if (cbChonPhong.getItemCount() > 0) {
-            for (int i = 0; i < cbChonPhong.getItemCount(); i++) {
-                if (cbChonPhong.getItemAt(i).startsWith("P102")) {
-                    cbChonPhong.setSelectedIndex(i);
+        String maPhongCuaKhach = taiKhoan.getMaPhong();
+
+        if (maPhongCuaKhach != null && !maPhongCuaKhach.trim().isEmpty()) {
+            String maCanTim = maPhongCuaKhach.trim();
+            boolean timThay = false;
+            for (PhongTro p : list) {
+                if (p.getMaPhong().equalsIgnoreCase(maCanTim)) {
+                    cbChonPhong.addItem(p.getMaPhong() + " - " + p.getTenPhong());
+                    timThay = true;
                     break;
                 }
             }
+            if (!timThay) {
+                cbChonPhong.addItem(maCanTim);
+            }
+            cbChonPhong.setEnabled(false);
+        } else {
+            for (PhongTro p : list) {
+                cbChonPhong.addItem(p.getMaPhong() + " - " + p.getTenPhong());
+            }
+            cbChonPhong.setEnabled(true);
+        }
+
+        if (cbChonPhong.getItemCount() > 0) {
+            cbChonPhong.setSelectedIndex(0);
             taiDuLieuTheoPhong();
         }
     }
@@ -134,7 +144,6 @@ public class KhachThueFrame extends JFrame {
         String maPhong = layMaPhongDangChon();
         if (maPhong.isEmpty()) return;
 
-        // 1. Tải thông tin hợp đồng hiệu lực của phòng
         String sqlHD = "SELECT hd.MaHopDong, kt.HoTen, hd.NgayBatDau, hd.NgayKetThuc, hd.TienCoc, hd.TrangThai " +
                 "FROM HopDong hd JOIN KhachThue kt ON hd.MaKhach = kt.MaKhach " +
                 "WHERE hd.MaPhong = ? ORDER BY hd.NgayBatDau DESC";
@@ -159,7 +168,6 @@ public class KhachThueFrame extends JFrame {
             lblThongTinHopDong.setText("Lỗi tải thông tin hợp đồng: " + ex.getMessage());
         }
 
-        // 2. Tải danh sách hóa đơn của phòng này
         modelHoaDon.setRowCount(0);
         dsHoaDonPhong.clear();
         for (HoaDon hd : NghiepVuDAO.layDanhSachHoaDon()) {
@@ -186,7 +194,6 @@ public class KhachThueFrame extends JFrame {
         }
     }
 
-    // ==================== XEM CHI TIẾT HÓA ĐƠN (CHỈ SỐ ĐIỆN NƯỚC & KHOẢN PHÍ) ====================
     private void xemChiTietHoaDon() {
         int row = tblHoaDon.getSelectedRow();
         if (row == -1) {
@@ -200,7 +207,6 @@ public class KhachThueFrame extends JFrame {
                 ? "Chờ quản lý xác nhận"
                 : hd.getTrangThaiThanhToan();
 
-        // Truy vấn chỉ số điện nước chi tiết của phòng trong tháng đó
         String thongTinDienNuoc = "   (Chưa có dữ liệu chốt chỉ số công tơ chi tiết)";
         String sqlCS = "SELECT ChiSoDienCu, ChiSoDienMoi, ChiSoNuocCu, ChiSoNuocMoi, NgayGhi " +
                 "FROM ChiSoDienNuoc WHERE MaPhong = ? AND ThangNam = ?";
@@ -228,9 +234,9 @@ public class KhachThueFrame extends JFrame {
                         rs.getDate("NgayGhi") != null ? rs.getDate("NgayGhi").toString() : "Cuối kỳ"
                 );
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
-        // Truy vấn lịch sử giao dịch thanh toán của hóa đơn này
         StringBuilder lichSuGD = new StringBuilder();
         String sqlGD = "SELECT MaGiaoDich, NgayThanhToan, SoTienTra, HinhThuc FROM GiaoDichThanhToan WHERE MaHoaDon = ? ORDER BY NgayThanhToan DESC";
         try (Connection c = DatabaseConnection.getConnection();
@@ -244,12 +250,12 @@ public class KhachThueFrame extends JFrame {
                         df.format(rs.getDouble("SoTienTra")),
                         rs.getString("HinhThuc")));
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         if (lichSuGD.length() == 0) {
             lichSuGD.append("   (Chưa phát sinh giao dịch thanh toán nào)\n");
         }
 
-        // Tạo nội dung phiếu chi tiết hiển thị trong hộp thoại
         String noiDung = String.format(
                 "==================== PHIẾU CHI TIẾT HÓA ĐƠN KÝ TÚC XÁ ====================\n" +
                         "Mã hóa đơn : %-16s | Phòng KTX : %s\n" +
