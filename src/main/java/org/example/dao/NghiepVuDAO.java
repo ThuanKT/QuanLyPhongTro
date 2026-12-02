@@ -1,6 +1,10 @@
 package org.example.dao;
 
+import org.example.Main;
 import org.example.model.*;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.*;
 import java.util.ArrayList;
 
@@ -171,6 +175,208 @@ public class NghiepVuDAO {
         return list;
     }
 
+    public static String maHoaMatKhau(String matKhau) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(matKhau.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hexString = new StringBuilder();
+            for (byte b : hash) {
+                String hex = Integer.toHexString(0xff & b);
+                if (hex.length() == 1) {
+                    hexString.append('0');
+                }
+                hexString.append(hex);
+            }
+            return hexString.toString();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public static boolean kiemTraMatKhau(String matKhauNhap, String matKhauDB) {
+        if (matKhauNhap == null || matKhauDB == null) {
+            return false;
+        }
+        return maHoaMatKhau(matKhauNhap).equals(matKhauDB) || matKhauNhap.equals(matKhauDB);
+    }
+
+    public static boolean kiemTraTonTaiTenDangNhap(String tenDangNhap) {
+        String sql = "SELECT COUNT(1) FROM TaiKhoan WHERE TenDangNhap = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, tenDangNhap);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1) > 0;
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public static boolean khachDaCoTaiKhoan(String maKhach) {
+        String sql = "SELECT COUNT(1) FROM TaiKhoan WHERE MaKhach = ? AND TrangThai = N'Hoạt động'";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, maKhach);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1) > 0;
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public static boolean capTaiKhoanKhachThue(String tenDangNhap, String matKhauGoc, String hoTen, String maKhach, String maPhong) {
+        String sql = "INSERT INTO TaiKhoan (TenDangNhap, MatKhau, HoTen, VaiTro, MaKhach, MaPhong, TrangThai) VALUES (?, ?, ?, N'KhachThue', ?, ?, N'Hoạt động')";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, tenDangNhap);
+            ps.setString(2, Main.maHoaCaesar(matKhauGoc));
+            ps.setString(3, hoTen);
+            ps.setString(4, maKhach);
+            ps.setString(5, maPhong);
+            return ps.executeUpdate() > 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public static void xoaDuLieuCoDieuKien(String tenProcedure, String maCanXoa) throws SQLException {
+        String sql = "{call " + tenProcedure + "(?)}";
+        try (Connection conn = DatabaseConnection.getConnection();
+             CallableStatement cs = conn.prepareCall(sql)) {
+            cs.setString(1, maCanXoa);
+            cs.execute();
+        }
+    }
+
+    public static double[] layThongTinKiemTraThanhToan(String maHoaDon) throws SQLException {
+        String sql = "SELECT hd.TongTien, ISNULL(hd.DaThanhToan, 0) AS DaTra, " +
+                "ISNULL((SELECT SUM(SoTienTra) FROM GiaoDichThanhToan WHERE MaHoaDon = ? AND (TrangThai = N'Chờ xác nhận' OR HinhThuc LIKE N'%(Chờ duyệt)%')), 0) AS ChoDuyet " +
+                "FROM HoaDon hd WHERE hd.MaHoaDon = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, maHoaDon);
+            ps.setString(2, maHoaDon);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new double[]{
+                            rs.getDouble("TongTien"),
+                            rs.getDouble("DaTra"),
+                            rs.getDouble("ChoDuyet")
+                    };
+                }
+            }
+        }
+        return null;
+    }
+
+    public static void adminXacNhanThanhToan(String maHoaDon) throws SQLException {
+        String sqlLayTien = "SELECT ISNULL(SUM(SoTienTra), 0) FROM GiaoDichThanhToan WHERE MaHoaDon = ? AND (TrangThai = N'Chờ xác nhận' OR HinhThuc LIKE N'%(Chờ duyệt)%')";
+        String sqlDuyetGD = "UPDATE GiaoDichThanhToan SET TrangThai = N'Đã xác nhận', HinhThuc = REPLACE(HinhThuc, N' (Chờ duyệt)', N'') WHERE MaHoaDon = ? AND (TrangThai = N'Chờ xác nhận' OR HinhThuc LIKE N'%(Chờ duyệt)%')";
+        String sqlCapNhatHD = "UPDATE HoaDon SET DaThanhToan = ISNULL(DaThanhToan, 0) + ? WHERE MaHoaDon = ?";
+        String sqlTrangThaiHD = "UPDATE HoaDon SET TrangThaiThanhToan = CASE " +
+                "WHEN DaThanhToan >= TongTien THEN N'Đã thanh toán' " +
+                "WHEN DaThanhToan > 0 THEN N'Thanh toán một phần' " +
+                "ELSE N'Chưa thanh toán' END WHERE MaHoaDon = ?";
+
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                double tienVuaChuyen = 0;
+                try (PreparedStatement ps0 = conn.prepareStatement(sqlLayTien)) {
+                    ps0.setString(1, maHoaDon);
+                    try (ResultSet rs = ps0.executeQuery()) {
+                        if (rs.next()) tienVuaChuyen = rs.getDouble(1);
+                    }
+                }
+
+                try (PreparedStatement ps1 = conn.prepareStatement(sqlDuyetGD)) {
+                    ps1.setString(1, maHoaDon);
+                    ps1.executeUpdate();
+                }
+
+                try (PreparedStatement ps2 = conn.prepareStatement(sqlCapNhatHD)) {
+                    ps2.setDouble(1, tienVuaChuyen);
+                    ps2.setString(2, maHoaDon);
+                    ps2.executeUpdate();
+                }
+
+                try (PreparedStatement ps3 = conn.prepareStatement(sqlTrangThaiHD)) {
+                    ps3.setString(1, maHoaDon);
+                    ps3.executeUpdate();
+                }
+
+                conn.commit();
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    public static boolean khoaTaiKhoanTheoKhach(String maKhach) {
+        String sql = "UPDATE TaiKhoan SET TrangThai = N'Đã khóa' WHERE MaKhach = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, maKhach);
+            return ps.executeUpdate() > 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public static TaiKhoan dangNhap(String tenDangNhap, String matKhau) {
+        String sql = "SELECT TenDangNhap, MatKhau, HoTen, VaiTro, MaPhong, MaKhach, TrangThai FROM TaiKhoan WHERE TenDangNhap = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, tenDangNhap);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    String matKhauDB = rs.getString("MatKhau");
+                    if (kiemTraMatKhau(matKhau, matKhauDB)) {
+                        return new TaiKhoan(
+                                rs.getString("TenDangNhap"),
+                                matKhauDB,
+                                rs.getString("HoTen"),
+                                rs.getString("VaiTro"),
+                                rs.getString("MaPhong"),
+                                rs.getString("MaKhach"),
+                                rs.getString("TrangThai")
+                        );
+                    }
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    public static String layTenKhachTheoMa(String maKhach) {
+        String sql = "SELECT HoTen FROM KhachThue WHERE MaKhach = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, maKhach);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getString("HoTen");
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return maKhach;
+    }
+
     public static String tuDongLapHoaDon(String maHD, String maPhong, String thangNam, double donGiaDien, double donGiaNuoc, double phiDichVu) {
         String sqlPhong = "SELECT GiaThueCoBan, TrangThai FROM KyTucXa WHERE MaPhong = ?";
         String sqlCheckHD = "SELECT 1 FROM HoaDon WHERE MaPhong = ? AND ThangNam = ?";
@@ -228,7 +434,7 @@ public class NghiepVuDAO {
     public static boolean ghiNhanThanhToan(String maGD, String maHoaDon, double soTienTra, String hinhThuc) {
         String sqlGet = "SELECT TongTien, DaThanhToan FROM HoaDon WHERE MaHoaDon = ?";
         String sqlUpd = "UPDATE HoaDon SET DaThanhToan = ?, TrangThaiThanhToan = ? WHERE MaHoaDon = ?";
-        String sqlGD = "INSERT INTO GiaoDichThanhToan VALUES (?, ?, GETDATE(), ?, ?)";
+        String sqlGD = "INSERT INTO GiaoDichThanhToan (MaGiaoDich, MaHoaDon, NgayThanhToan, SoTienTra, HinhThuc, TrangThai) VALUES (?, ?, GETDATE(), ?, ?, N'Đã xác nhận')";
 
         try (Connection conn = DatabaseConnection.getConnection()) {
             conn.setAutoCommit(false);
@@ -254,7 +460,7 @@ public class NghiepVuDAO {
                 psLog.setString(1, maGD);
                 psLog.setString(2, maHoaDon);
                 psLog.setDouble(3, soTienTra);
-                psLog.setString(4, hinhThuc);
+                psLog.setNString(4, hinhThuc);
                 psLog.executeUpdate();
 
                 conn.commit();
@@ -269,7 +475,7 @@ public class NghiepVuDAO {
     }
 
     public static boolean guiYeuCauThanhToan(String maGD, String maHoaDon, double soTienGui, String hinhThuc) {
-        String sqlGD = "INSERT INTO GiaoDichThanhToan (MaGiaoDich, MaHoaDon, NgayThanhToan, SoTienTra, HinhThuc) VALUES (?, ?, GETDATE(), ?, ?)";
+        String sqlGD = "INSERT INTO GiaoDichThanhToan (MaGiaoDich, MaHoaDon, NgayThanhToan, SoTienTra, HinhThuc, TrangThai) VALUES (?, ?, GETDATE(), ?, ?, N'Chờ xác nhận')";
         String sqlHD = "UPDATE HoaDon SET TrangThaiThanhToan = N'Chờ xác nhận' WHERE MaHoaDon = ?";
         try (Connection c = DatabaseConnection.getConnection()) {
             c.setAutoCommit(false);
@@ -278,7 +484,7 @@ public class NghiepVuDAO {
                 ps1.setString(1, maGD);
                 ps1.setString(2, maHoaDon);
                 ps1.setDouble(3, soTienGui);
-                ps1.setString(4, hinhThuc + " (Chờ duyệt)");
+                ps1.setNString(4, hinhThuc);
                 ps1.executeUpdate();
 
                 ps2.setString(1, maHoaDon);
@@ -298,63 +504,96 @@ public class NghiepVuDAO {
     }
 
     public static boolean chuTroXacNhanThanhToan(String maHoaDon) {
-        String sqlLayGD = "SELECT TOP 1 MaGiaoDich, SoTienTra, HinhThuc FROM GiaoDichThanhToan " +
-                "WHERE MaHoaDon = ? AND HinhThuc LIKE N'%(Chờ duyệt)%' ORDER BY NgayThanhToan DESC";
-        String sqlLayHD = "SELECT TongTien, DaThanhToan FROM HoaDon WHERE MaHoaDon = ?";
-        String sqlCapNhatHD = "UPDATE HoaDon SET DaThanhToan = ?, TrangThaiThanhToan = ? WHERE MaHoaDon = ?";
-        String sqlCapNhatGD = "UPDATE GiaoDichThanhToan SET HinhThuc = REPLACE(HinhThuc, N' (Chờ duyệt)', N'') WHERE MaGiaoDich = ?";
-
-        try (Connection c = DatabaseConnection.getConnection()) {
-            c.setAutoCommit(false);
-            try {
-                String maGD = null;
-                double soTienKhachGui = 0;
-
-                try (PreparedStatement ps1 = c.prepareStatement(sqlLayGD)) {
-                    ps1.setString(1, maHoaDon);
-                    ResultSet rs1 = ps1.executeQuery();
-                    if (rs1.next()) {
-                        maGD = rs1.getString("MaGiaoDich");
-                        soTienKhachGui = rs1.getDouble("SoTienTra");
-                    }
-                }
-
-                if (maGD == null) return false;
-
-                double tongTien = 0, daTraCu = 0;
-                try (PreparedStatement ps2 = c.prepareStatement(sqlLayHD)) {
-                    ps2.setString(1, maHoaDon);
-                    ResultSet rs2 = ps2.executeQuery();
-                    if (rs2.next()) {
-                        tongTien = rs2.getDouble("TongTien");
-                        daTraCu = rs2.getDouble("DaThanhToan");
-                    }
-                }
-
-                double daTraMoi = daTraCu + soTienKhachGui;
-                String trangThaiMoi = (daTraMoi >= tongTien) ? "Đã thanh toán" : "Thanh toán một phần";
-
-                try (PreparedStatement ps3 = c.prepareStatement(sqlCapNhatHD);
-                     PreparedStatement ps4 = c.prepareStatement(sqlCapNhatGD)) {
-                    ps3.setDouble(1, daTraMoi);
-                    ps3.setString(2, trangThaiMoi);
-                    ps3.setString(3, maHoaDon);
-                    ps3.executeUpdate();
-
-                    ps4.setString(1, maGD);
-                    ps4.executeUpdate();
-                }
-
-                c.commit();
-                return true;
-            } catch (Exception ex) {
-                c.rollback();
-                ex.printStackTrace();
-                return false;
-            }
+        try {
+            adminXacNhanThanhToan(maHoaDon);
+            return true;
         } catch (Exception e) {
             e.printStackTrace();
             return false;
         }
+    }
+    public static Object[] layChiTietKhachTheoMa(String maKhach) {
+        String sql = "SELECT MaKhach, HoTen, SoCCCD, SoDienThoai, QueQuan FROM KhachThue WHERE MaKhach = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, maKhach);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new Object[]{
+                            rs.getString("MaKhach"),
+                            rs.getString("HoTen"),
+                            rs.getString("SoCCCD"),
+                            rs.getString("SoDienThoai"),
+                            rs.getString("QueQuan")
+                    };
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+    public static String layTenDangNhapTheoKhach(String maKhach) {
+        String sql = "SELECT TOP 1 TenDangNhap FROM TaiKhoan WHERE MaKhach = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, maKhach);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getString("TenDangNhap");
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    public static boolean capLaiMatKhauKhach(String maKhach, String matKhauMoi) {
+        String sql = "UPDATE TaiKhoan SET MatKhau = ?, TrangThai = N'Hoạt động' WHERE MaKhach = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, Main.maHoaCaesar(matKhauMoi));
+            ps.setString(2, maKhach);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public static String doiMatKhauTaiKhoan(String tenDangNhap, String matKhauCu, String matKhauMoi) {
+        String sqlCheck = "SELECT MatKhau FROM TaiKhoan WHERE TenDangNhap = ?";
+        String sqlUpdate = "UPDATE TaiKhoan SET MatKhau = ? WHERE TenDangNhap = ?";
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            String matKhauDB = null;
+            try (PreparedStatement ps1 = conn.prepareStatement(sqlCheck)) {
+                ps1.setString(1, tenDangNhap);
+                try (ResultSet rs = ps1.executeQuery()) {
+                    if (rs.next()) {
+                        matKhauDB = rs.getString("MatKhau");
+                    } else {
+                        return "Không tìm thấy tài khoản trong hệ thống!";
+                    }
+                }
+            }
+
+            boolean khopMatKhau = Main.maHoaCaesar(matKhauCu).equals(matKhauDB) || kiemTraMatKhau(matKhauCu, matKhauDB);
+            if (!khopMatKhau) {
+                return "Mật khẩu hiện tại không chính xác!";
+            }
+
+            try (PreparedStatement ps2 = conn.prepareStatement(sqlUpdate)) {
+                ps2.setString(1, Main.maHoaCaesar(matKhauMoi));
+                ps2.setString(2, tenDangNhap);
+                if (ps2.executeUpdate() > 0) {
+                    return "OK";
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return "Lỗi SQL: " + e.getMessage();
+        }
+        return "Cập nhật mật khẩu thất bại!";
     }
 }

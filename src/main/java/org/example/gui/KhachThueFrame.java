@@ -19,8 +19,7 @@ import java.util.ArrayList;
 public class KhachThueFrame extends JFrame {
     private TaiKhoan taiKhoan;
     private DecimalFormat df = new DecimalFormat("#,### VNĐ");
-
-    private JComboBox<String> cbChonPhong;
+    private JLabel lblPhongCuaBan;
     private JLabel lblThongTinHopDong;
     private DefaultTableModel modelHoaDon;
     private JTable tblHoaDon;
@@ -30,7 +29,7 @@ public class KhachThueFrame extends JFrame {
         this.taiKhoan = tk;
         setTitle("Cổng Thông Tin Khách Thuê Ký Túc Xá - " + tk.getHoTen());
         setSize(980, 540);
-        setMinimumSize(new Dimension(800, 440));
+        setMinimumSize(new Dimension(850, 460));
         setLocationRelativeTo(null);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
@@ -41,12 +40,24 @@ public class KhachThueFrame extends JFrame {
         JPanel row1 = new JPanel(new BorderLayout(10, 0));
         row1.setOpaque(false);
 
-        JPanel pnlSelectRoom = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        JPanel pnlSelectRoom = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
         pnlSelectRoom.setOpaque(false);
-        pnlSelectRoom.add(new JLabel("Phòng KTX của bạn:"));
-        cbChonPhong = new JComboBox<>();
-        cbChonPhong.setPreferredSize(new Dimension(240, 28));
-        pnlSelectRoom.add(cbChonPhong);
+
+        JLabel lblTieuDePhong = new JLabel("Phòng KTX của bạn:");
+        lblTieuDePhong.setFont(new Font("Arial", Font.BOLD, 14));
+
+        lblPhongCuaBan = new JLabel();
+        lblPhongCuaBan.setFont(new Font("Arial", Font.BOLD, 14));
+        lblPhongCuaBan.setForeground(new Color(0, 102, 204));
+
+        pnlSelectRoom.add(lblTieuDePhong);
+        pnlSelectRoom.add(lblPhongCuaBan);
+
+        JPanel pnlTopRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        pnlTopRight.setOpaque(false);
+
+        JButton btnSuaMatKhau = new JButton("Sửa mật khẩu");
+        btnSuaMatKhau.addActionListener(e -> xuLyDoiMatKhau());
 
         JButton btnDangXuat = new JButton("Đăng xuất");
         btnDangXuat.addActionListener(e -> {
@@ -54,10 +65,13 @@ public class KhachThueFrame extends JFrame {
             new DangNhapFrame().setVisible(true);
         });
 
-        row1.add(pnlSelectRoom, BorderLayout.WEST);
-        row1.add(btnDangXuat, BorderLayout.EAST);
+        pnlTopRight.add(btnSuaMatKhau);
+        pnlTopRight.add(btnDangXuat);
 
-        lblThongTinHopDong = new JLabel("Hợp đồng: Vui lòng chọn phòng để xem chi tiết.");
+        row1.add(pnlSelectRoom, BorderLayout.WEST);
+        row1.add(pnlTopRight, BorderLayout.EAST);
+
+        lblThongTinHopDong = new JLabel("Hợp đồng: Đang tải thông tin...");
         lblThongTinHopDong.setFont(new Font("Arial", Font.BOLD, 13));
         lblThongTinHopDong.setForeground(new Color(0, 102, 204));
 
@@ -77,17 +91,12 @@ public class KhachThueFrame extends JFrame {
         add(new JScrollPane(tblHoaDon), BorderLayout.CENTER);
 
         JPanel pnlBottom = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
+        pnlBottom.setOpaque(true);
+        pnlBottom.setBackground(new Color(240, 244, 248));
+        pnlBottom.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Color.LIGHT_GRAY));
 
         JButton btnChiTiet = new JButton("Xem Chi Tiết Hóa Đơn");
-        btnChiTiet.setBackground(new Color(41, 128, 185));
-        btnChiTiet.setForeground(Color.WHITE);
-        btnChiTiet.setFont(new Font("Arial", Font.BOLD, 13));
-
         JButton btnThanhToan = new JButton("Thanh Toán Hóa Đơn Đang Chọn");
-        btnThanhToan.setBackground(new Color(39, 174, 96));
-        btnThanhToan.setForeground(Color.WHITE);
-        btnThanhToan.setFont(new Font("Arial", Font.BOLD, 13));
-
         JButton btnTaiLai = new JButton("Làm Mới Dữ Liệu");
 
         pnlBottom.add(btnChiTiet);
@@ -95,54 +104,76 @@ public class KhachThueFrame extends JFrame {
         pnlBottom.add(btnTaiLai);
         add(pnlBottom, BorderLayout.SOUTH);
 
-        taiDanhSachPhong();
+        hienThiThongTinPhong();
 
-        cbChonPhong.addActionListener(e -> taiDuLieuTheoPhong());
-        btnTaiLai.addActionListener(e -> taiDuLieuTheoPhong());
+        btnTaiLai.addActionListener(e -> hienThiThongTinPhong());
         btnChiTiet.addActionListener(e -> xemChiTietHoaDon());
         btnThanhToan.addActionListener(e -> xuLyKhachThanhToan());
     }
 
-    private void taiDanhSachPhong() {
-        cbChonPhong.removeAllItems();
-        ArrayList<PhongTro> list = PhongTroDAO.layDanhSachPhong();
-        String maPhongCuaKhach = taiKhoan.getMaPhong();
+    private void xuLyDoiMatKhau() {
+        JPasswordField txtMatKhauCu = new JPasswordField();
+        JPasswordField txtMatKhauMoi = new JPasswordField();
+        JPasswordField txtXacNhanMK = new JPasswordField();
 
-        if (maPhongCuaKhach != null && !maPhongCuaKhach.trim().isEmpty()) {
-            String maCanTim = maPhongCuaKhach.trim();
-            boolean timThay = false;
-            for (PhongTro p : list) {
-                if (p.getMaPhong().equalsIgnoreCase(maCanTim)) {
-                    cbChonPhong.addItem(p.getMaPhong() + " - " + p.getTenPhong());
-                    timThay = true;
-                    break;
-                }
-            }
-            if (!timThay) {
-                cbChonPhong.addItem(maCanTim);
-            }
-            cbChonPhong.setEnabled(false);
-        } else {
-            for (PhongTro p : list) {
-                cbChonPhong.addItem(p.getMaPhong() + " - " + p.getTenPhong());
-            }
-            cbChonPhong.setEnabled(true);
-        }
+        Object[] fields = {
+                "Tài khoản: " + taiKhoan.getTenDangNhap(),
+                "Mật khẩu hiện tại:", txtMatKhauCu,
+                "Mật khẩu mới:", txtMatKhauMoi,
+                "Nhập lại mật khẩu mới:", txtXacNhanMK
+        };
 
-        if (cbChonPhong.getItemCount() > 0) {
-            cbChonPhong.setSelectedIndex(0);
-            taiDuLieuTheoPhong();
+        int opt = JOptionPane.showConfirmDialog(this, fields, "Đổi Mật Khẩu Tài Khoản", JOptionPane.OK_CANCEL_OPTION);
+        if (opt == JOptionPane.OK_OPTION) {
+            String mkCu = new String(txtMatKhauCu.getPassword()).trim();
+            String mkMoi = new String(txtMatKhauMoi.getPassword()).trim();
+            String mkXacNhan = new String(txtXacNhanMK.getPassword()).trim();
+
+            if (mkCu.isEmpty() || mkMoi.isEmpty() || mkXacNhan.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ các trường mật khẩu!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            if (!mkMoi.equals(mkXacNhan)) {
+                JOptionPane.showMessageDialog(this, "Mật khẩu mới và xác nhận mật khẩu không khớp!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            if (mkMoi.equals(mkCu)) {
+                JOptionPane.showMessageDialog(this, "Mật khẩu mới phải khác mật khẩu hiện tại!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            String ketQua = NghiepVuDAO.doiMatKhauTaiKhoan(taiKhoan.getTenDangNhap(), mkCu, mkMoi);
+            if ("OK".equals(ketQua)) {
+                JOptionPane.showMessageDialog(this, "Đổi mật khẩu thành công! Vui lòng sử dụng mật khẩu mới cho lần đăng nhập sau.");
+            } else {
+                JOptionPane.showMessageDialog(this, ketQua, "Đổi mật khẩu thất bại", JOptionPane.ERROR_MESSAGE);
+            }
         }
     }
 
-    private String layMaPhongDangChon() {
-        if (cbChonPhong.getSelectedItem() == null) return "";
-        return cbChonPhong.getSelectedItem().toString().split(" - ")[0].trim();
+    private void hienThiThongTinPhong() {
+        String maPhongCuaKhach = taiKhoan.getMaPhong();
+        if (maPhongCuaKhach == null || maPhongCuaKhach.trim().isEmpty()) {
+            lblPhongCuaBan.setText("Chưa được xếp phòng");
+            lblThongTinHopDong.setText("Tài khoản của bạn hiện chưa được gắn với phòng KTX nào.");
+            return;
+        }
+
+        String maCanTim = maPhongCuaKhach.trim();
+        String tenHienThi = maCanTim;
+        for (PhongTro p : PhongTroDAO.layDanhSachPhong()) {
+            if (p.getMaPhong().equalsIgnoreCase(maCanTim)) {
+                tenHienThi = p.getMaPhong() + " - " + p.getTenPhong();
+                break;
+            }
+        }
+        lblPhongCuaBan.setText(tenHienThi);
+        taiDuLieuTheoPhong();
     }
 
     private void taiDuLieuTheoPhong() {
-        String maPhong = layMaPhongDangChon();
-        if (maPhong.isEmpty()) return;
+        if (taiKhoan.getMaPhong() == null || taiKhoan.getMaPhong().trim().isEmpty()) return;
+        String maPhong = taiKhoan.getMaPhong().trim();
 
         String sqlHD = "SELECT hd.MaHopDong, kt.HoTen, hd.NgayBatDau, hd.NgayKetThuc, hd.TienCoc, hd.TrangThai " +
                 "FROM HopDong hd JOIN KhachThue kt ON hd.MaKhach = kt.MaKhach " +

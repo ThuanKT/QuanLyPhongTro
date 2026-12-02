@@ -95,19 +95,31 @@ public class DangNhapFrame extends JFrame {
 
         btnDangNhap.addActionListener(e -> {
             String u = txtTaiKhoan.getText().trim();
-            String p = new String(txtMatKhau.getPassword());
-            String pMaHoa = Main.maHoaCaesar(p);
+            String p = new String(txtMatKhau.getPassword()).trim();
 
+            if (u.isEmpty() || p.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ Tên đăng nhập và Mật khẩu!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            String pMaHoa = Main.maHoaCaesar(p);
             TaiKhoan tk = PhongTroDAO.kiemTraDangNhap(u, pMaHoa);
-            if (tk != null) {
-                dispose();
-                if ("KhachThue".equalsIgnoreCase(tk.getVaiTro())) {
-                    new KhachThueFrame(tk).setVisible(true);
-                } else {
-                    new TrangChuFrame(tk).setVisible(true);
-                }
-            } else {
+
+            if (tk == null) {
                 JOptionPane.showMessageDialog(this, "Sai tài khoản hoặc mật khẩu!", "Lỗi đăng nhập", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            if ("Đã khóa".equalsIgnoreCase(tk.getTrangThai())) {
+                JOptionPane.showMessageDialog(this, "Tài khoản này đã bị khóa do khách đã trả phòng. Vui lòng liên hệ Ban quản lý KTX!", "Từ chối truy cập", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            dispose();
+            if ("KhachThue".equalsIgnoreCase(tk.getVaiTro())) {
+                new KhachThueFrame(tk).setVisible(true);
+            } else {
+                new TrangChuFrame(tk).setVisible(true);
             }
         });
 

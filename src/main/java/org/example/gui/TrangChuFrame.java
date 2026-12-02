@@ -8,7 +8,10 @@ import org.example.model.*;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.sql.Date;
+import java.sql.SQLException;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Random;
@@ -90,7 +93,17 @@ public class TrangChuFrame extends JFrame {
                 JOptionPane.showMessageDialog(this, "Chọn phòng cần sửa!");
                 return;
             }
-            new FormPhongDialog(this, "Sửa Thông Tin Phòng", dsPhong.get(row)).setVisible(true);
+            String maCanSua = modelPhong.getValueAt(row, 0).toString();
+            PhongTro phongChon = null;
+            for (PhongTro p : dsPhong) {
+                if (p.getMaPhong().equalsIgnoreCase(maCanSua)) {
+                    phongChon = p;
+                    break;
+                }
+            }
+            if (phongChon != null) {
+                new FormPhongDialog(this, "Sửa Thông Tin Phòng", phongChon).setVisible(true);
+            }
         });
         btnXoa.addActionListener(e -> {
             int row = tblPhong.getSelectedRow();
@@ -98,22 +111,49 @@ public class TrangChuFrame extends JFrame {
                 JOptionPane.showMessageDialog(this, "Chọn phòng cần xóa!");
                 return;
             }
-            String ma = dsPhong.get(row).getMaPhong();
-            if (JOptionPane.showConfirmDialog(this, "Xóa phòng " + ma + "?", "Xác nhận", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
-                if (PhongTroDAO.xoaPhong(ma)) taiToanBoDuLieu();
-                else JOptionPane.showMessageDialog(this, "Không thể xóa phòng đang có hợp đồng hoặc hóa đơn liên kết!");
+            String ma = modelPhong.getValueAt(row, 0).toString();
+            if (JOptionPane.showConfirmDialog(this, "Xóa phòng " + ma + " và toàn bộ dữ liệu liên quan?", "Xác nhận", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+                try {
+                    NghiepVuDAO.xoaDuLieuCoDieuKien("sp_XoaPhong", ma);
+                    JOptionPane.showMessageDialog(this, "Đã xóa phòng " + ma + " và toàn bộ dữ liệu liên quan!");
+                    taiToanBoDuLieu();
+                } catch (SQLException ex) {
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Không thể xóa phòng", JOptionPane.WARNING_MESSAGE);
+                }
             }
         });
         btnTim.addActionListener(e -> {
-            String kw = JOptionPane.showInputDialog(this, "Nhập mã hoặc tên phòng:");
-            if (kw != null && !kw.trim().isEmpty()) {
-                for (PhongTro p : dsPhong) {
-                    if (p.getMaPhong().equalsIgnoreCase(kw.trim()) || p.getTenPhong().toLowerCase().contains(kw.trim().toLowerCase())) {
-                        JOptionPane.showMessageDialog(this, "Tìm thấy: " + p.getMaPhong() + " - " + p.getTenPhong() + "\nGiá: " + df.format(p.getGiaThueCoBan()) + "\nTrạng thái: " + p.getTrangThai());
-                        return;
-                    }
+            String kw = JOptionPane.showInputDialog(this, "Nhập mã, tên, loại phòng hoặc trạng thái cần tìm:");
+            if (kw == null) return;
+
+            String tuKhoa = kw.trim().toLowerCase();
+            if (tuKhoa.isEmpty()) {
+                taiToanBoDuLieu();
+                return;
+            }
+
+            modelPhong.setRowCount(0);
+            int soKetQua = 0;
+            for (PhongTro p : dsPhong) {
+                boolean khopMa = p.getMaPhong() != null && p.getMaPhong().toLowerCase().contains(tuKhoa);
+                boolean khopTen = p.getTenPhong() != null && p.getTenPhong().toLowerCase().contains(tuKhoa);
+                boolean khopLoai = p.getLoaiPhong() != null && p.getLoaiPhong().toLowerCase().contains(tuKhoa);
+                boolean khopTrangThai = p.getTrangThai() != null && p.getTrangThai().toLowerCase().contains(tuKhoa);
+
+                if (khopMa || khopTen || khopLoai || khopTrangThai) {
+                    modelPhong.addRow(new Object[]{
+                            p.getMaPhong(),
+                            p.getTenPhong(),
+                            p.getLoaiPhong(),
+                            df.format(p.getGiaThueCoBan()),
+                            p.getTrangThai()
+                    });
+                    soKetQua++;
                 }
-                JOptionPane.showMessageDialog(this, "Không tìm thấy phòng phù hợp!");
+            }
+
+            if (soKetQua == 0) {
+                JOptionPane.showMessageDialog(this, "Không tìm thấy phòng phù hợp! Bấm 'Cập Nhật' để quay lại danh sách ban đầu.");
             }
         });
         btnTaiLai.addActionListener(e -> taiToanBoDuLieu());
@@ -122,7 +162,7 @@ public class TrangChuFrame extends JFrame {
 
     private JPanel taoTabHopDong() {
         JPanel panel = new JPanel(new BorderLayout());
-        modelHopDong = new DefaultTableModel(new String[]{"Mã HĐ", "Mã Phòng", "Mã Khách", "Ngày Bắt Đầu", "Ngày Kết Thuc", "Tiền Cọc", "Trạng Thái"}, 0) {
+        modelHopDong = new DefaultTableModel(new String[]{"Mã HĐ", "Mã Phòng", "Mã Khách", "Ngày Bắt Đầu", "Ngày Kết Thúc", "Tiền Cọc", "Trạng Thái"}, 0) {
             public boolean isCellEditable(int r, int c) {
                 return false;
             }
@@ -130,17 +170,67 @@ public class TrangChuFrame extends JFrame {
         tblHopDong = new JTable(modelHopDong);
         panel.add(new JScrollPane(tblHopDong), BorderLayout.CENTER);
 
-        JPanel pnlBtn = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
+        DefaultTableModel modelThongTinKhach = new DefaultTableModel(
+                new String[]{"Mã Khách", "Họ Tên Khách Thuê", "Số CCCD", "Số Điện Thoại", "Quê Quán"}, 0) {
+            public boolean isCellEditable(int r, int c) {
+                return false;
+            }
+        };
+        JTable tblThongTinKhach = new JTable(modelThongTinKhach);
+        tblThongTinKhach.setRowHeight(26);
+
+        JScrollPane scrollThongTinKhach = new JScrollPane(tblThongTinKhach);
+        scrollThongTinKhach.setPreferredSize(new Dimension(0, 78));
+        scrollThongTinKhach.setBorder(BorderFactory.createTitledBorder("Thông tin khách thuê"));
+        scrollThongTinKhach.setVisible(false);
+
+        JPanel pnlBtn = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
         JButton btnLapHD = new JButton("Lập Hợp Đồng Thuê Mới");
+        JButton btnCapTaiKhoan = new JButton("Cấp Tài Khoản Khách");
         JButton btnSuaHD = new JButton("Sửa / Gia Hạn HĐ");
         JButton btnThanhLy = new JButton("Thanh Lý / Trả Phòng");
+        JButton btnXoaHD = new JButton("Xóa HĐ & Khách");
         JButton btnCanhBao = new JButton("Kiểm Tra HĐ Sắp Hết Hạn");
 
         pnlBtn.add(btnLapHD);
+        pnlBtn.add(btnCapTaiKhoan);
         pnlBtn.add(btnSuaHD);
         pnlBtn.add(btnThanhLy);
+        pnlBtn.add(btnXoaHD);
         pnlBtn.add(btnCanhBao);
-        panel.add(pnlBtn, BorderLayout.SOUTH);
+
+        JPanel pnlBottom = new JPanel(new BorderLayout());
+        pnlBottom.add(scrollThongTinKhach, BorderLayout.CENTER);
+        pnlBottom.add(pnlBtn, BorderLayout.SOUTH);
+        panel.add(pnlBottom, BorderLayout.SOUTH);
+
+        tblHopDong.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                int row = tblHopDong.getSelectedRow();
+                if (row != -1 && row < dsHopDong.size()) {
+                    HopDong hd = dsHopDong.get(row);
+                    Object[] infoKhach = NghiepVuDAO.layChiTietKhachTheoMa(hd.getMaKhach());
+                    modelThongTinKhach.setRowCount(0);
+                    if (infoKhach != null) {
+                        modelThongTinKhach.addRow(infoKhach);
+                    }
+                    scrollThongTinKhach.setVisible(true);
+
+                    String tenDangNhap = NghiepVuDAO.layTenDangNhapTheoKhach(hd.getMaKhach());
+                    if (tenDangNhap != null) {
+                        btnCapTaiKhoan.setText("Cấp Lại Mật Khẩu");
+                    } else {
+                        btnCapTaiKhoan.setText("Cấp Tài Khoản Khách");
+                    }
+                } else {
+                    modelThongTinKhach.setRowCount(0);
+                    scrollThongTinKhach.setVisible(false);
+                    btnCapTaiKhoan.setText("Cấp Tài Khoản Khách");
+                }
+                panel.revalidate();
+                panel.repaint();
+            }
+        });
 
         btnLapHD.addActionListener(e -> {
             JTextField txtMaHD = new JTextField("HD0" + (dsHopDong.size() + 1));
@@ -190,8 +280,17 @@ public class TrangChuFrame extends JFrame {
                     KhachThue kt = new KhachThue(maKhach, hoTen, cccd, sdt, que);
                     HopDong hd = new HopDong(maHD, maPhong, kt.getMaKhach(), ngayBD, ngayKT, tienCoc, "Hiệu lực");
                     if (NghiepVuDAO.lapHopDongMoi(kt, hd)) {
-                        JOptionPane.showMessageDialog(this, "Lập hợp đồng thành công! Phòng đã chuyển sang trạng thái 'Đang thuê'.");
                         taiToanBoDuLieu();
+                        int chon = JOptionPane.showConfirmDialog(
+                                this,
+                                "Lập hợp đồng thành công! Phòng " + maPhong + " đã chuyển sang 'Đang thuê'.\nBạn có muốn cấp tài khoản đăng nhập (tên đăng nhập & mật khẩu) cho khách " + hoTen + " ngay không?",
+                                "Cấp Tài Khoản Khách Thuê",
+                                JOptionPane.YES_NO_OPTION,
+                                JOptionPane.QUESTION_MESSAGE
+                        );
+                        if (chon == JOptionPane.YES_OPTION) {
+                            new CapTaiKhoanDialog(this, maKhach, hoTen, maPhong).setVisible(true);
+                        }
                     } else {
                         JOptionPane.showMessageDialog(this, "Thất bại! Phòng không tồn tại hoặc không ở trạng thái 'Trống'.", "Lỗi", JOptionPane.ERROR_MESSAGE);
                     }
@@ -199,6 +298,57 @@ public class TrangChuFrame extends JFrame {
                     JOptionPane.showMessageDialog(this, ex.getMessage(), "Lỗi nhập liệu", JOptionPane.ERROR_MESSAGE);
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(this, "Dữ liệu ngày tháng (yyyy-MM-dd) hoặc tiền cọc không hợp lệ!", "Lỗi định dạng", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        });
+
+        btnCapTaiKhoan.addActionListener(e -> {
+            int row = tblHopDong.getSelectedRow();
+            if (row == -1) {
+                JOptionPane.showMessageDialog(this, "Vui lòng chọn một hợp đồng của khách thuê trên bảng!");
+                return;
+            }
+            HopDong hd = dsHopDong.get(row);
+            String tenKhach = NghiepVuDAO.layTenKhachTheoMa(hd.getMaKhach());
+            String tenDangNhap = NghiepVuDAO.layTenDangNhapTheoKhach(hd.getMaKhach());
+
+            if (tenDangNhap != null) {
+                JTextField txtMatKhauMoi = new JTextField("123456");
+                Object[] fields = {
+                        "Khách thuê: " + tenKhach + " (" + hd.getMaKhach() + ")",
+                        "Tên đăng nhập: " + tenDangNhap,
+                        "Nhập mật khẩu mới cấp lại cho khách:", txtMatKhauMoi
+                };
+                if (JOptionPane.showConfirmDialog(this, fields, "Cấp Lại Mật Khẩu Khách Thuê", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+                    String matKhauMoi = txtMatKhauMoi.getText().trim();
+                    if (matKhauMoi.isEmpty()) {
+                        JOptionPane.showMessageDialog(this, "Mật khẩu mới không được để trống!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
+                    if (NghiepVuDAO.capLaiMatKhauKhach(hd.getMaKhach(), matKhauMoi)) {
+                        JOptionPane.showMessageDialog(this,
+                                "Đã cấp lại mật khẩu thành công!\n- Tên đăng nhập: " + tenDangNhap + "\n- Mật khẩu mới: " + matKhauMoi);
+                    } else {
+                        JOptionPane.showMessageDialog(this, "Cấp lại mật khẩu thất bại!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                    }
+                }
+            } else {
+                if (!"Hiệu lực".equals(hd.getTrangThai())) {
+                    JOptionPane.showMessageDialog(this, "Chỉ cấp tài khoản cho hợp đồng đang 'Hiệu lực'!");
+                    return;
+                }
+                CapTaiKhoanDialog dialog = new CapTaiKhoanDialog(this, hd.getMaKhach(), tenKhach, hd.getMaPhong());
+                dialog.addWindowListener(new WindowAdapter() {
+                    @Override
+                    public void windowClosed(WindowEvent windowEvent) {
+                        if (NghiepVuDAO.layTenDangNhapTheoKhach(hd.getMaKhach()) != null) {
+                            btnCapTaiKhoan.setText("Cấp Lại Mật Khẩu");
+                        }
+                    }
+                });
+                dialog.setVisible(true);
+                if (NghiepVuDAO.layTenDangNhapTheoKhach(hd.getMaKhach()) != null) {
+                    btnCapTaiKhoan.setText("Cấp Lại Mật Khẩu");
                 }
             }
         });
@@ -268,8 +418,33 @@ public class TrangChuFrame extends JFrame {
             }
             if (JOptionPane.showConfirmDialog(this, "Thanh lý hợp đồng " + hd.getMaHopDong() + " và trả phòng " + hd.getMaPhong() + "?", "Xác nhận", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
                 if (NghiepVuDAO.thanhLyHopDong(hd.getMaHopDong(), hd.getMaPhong())) {
-                    JOptionPane.showMessageDialog(this, "Đã thanh lý hợp đồng! Phòng " + hd.getMaPhong() + " đã trở lại trạng thái 'Trống'.");
+                    NghiepVuDAO.khoaTaiKhoanTheoKhach(hd.getMaKhach());
+                    JOptionPane.showMessageDialog(this, "Đã thanh lý hợp đồng! Phòng " + hd.getMaPhong() + " đã trở lại trạng thái 'Trống' và khóa tài khoản khách thuê.");
                     taiToanBoDuLieu();
+                }
+            }
+        });
+
+        btnXoaHD.addActionListener(e -> {
+            int row = tblHopDong.getSelectedRow();
+            if (row == -1) {
+                JOptionPane.showMessageDialog(this, "Vui lòng chọn hợp đồng / khách thuê trên bảng để xóa!");
+                return;
+            }
+            HopDong hd = dsHopDong.get(row);
+            if (JOptionPane.showConfirmDialog(this,
+                    "Xóa hợp đồng " + hd.getMaHopDong() + ", khách thuê " + hd.getMaKhach() + ", tài khoản, chỉ số điện nước và hóa đơn liên quan?",
+                    "Xác nhận xóa", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+                try {
+                    if (hd.getMaKhach() != null && !hd.getMaKhach().trim().isEmpty()) {
+                        NghiepVuDAO.xoaDuLieuCoDieuKien("sp_XoaKhachThue", hd.getMaKhach());
+                    } else {
+                        NghiepVuDAO.xoaDuLieuCoDieuKien("sp_XoaHopDong", hd.getMaHopDong());
+                    }
+                    JOptionPane.showMessageDialog(this, "Đã xóa khách thuê, hợp đồng và toàn bộ dữ liệu liên quan!");
+                    taiToanBoDuLieu();
+                } catch (SQLException ex) {
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Không thể xóa", JOptionPane.WARNING_MESSAGE);
                 }
             }
         });
@@ -419,23 +594,35 @@ public class TrangChuFrame extends JFrame {
         tblHoaDon = new JTable(modelHoaDon);
         panel.add(new JScrollPane(tblHoaDon), BorderLayout.CENTER);
 
-        JPanel pnlBtn = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
+        JPanel pnlBtn = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 10));
         JButton btnLapHoaDon = new JButton("Tự Động Tính & Lập Hóa Đơn");
-        JButton btnGhiNhanTT = new JButton("Ghi Nhận Thanh Toán");
 
-        btnXacNhanKhachTT = new JButton("Chờ Xác Nhận (0)");
+        btnXacNhanKhachTT = new JButton("Kiểm Tra Thanh Toán");
         btnXacNhanKhachTT.setBackground(new Color(230, 126, 34));
         btnXacNhanKhachTT.setForeground(Color.WHITE);
         btnXacNhanKhachTT.setFont(new Font("Arial", Font.BOLD, 12));
         btnXacNhanKhachTT.setVisible(false);
 
+        JButton btnXoaHoaDon = new JButton("Xóa Hóa Đơn");
         JButton btnTaiLai = new JButton("Cập Nhật");
 
         pnlBtn.add(btnLapHoaDon);
-        pnlBtn.add(btnGhiNhanTT);
         pnlBtn.add(btnXacNhanKhachTT);
+        pnlBtn.add(btnXoaHoaDon);
         pnlBtn.add(btnTaiLai);
         panel.add(pnlBtn, BorderLayout.SOUTH);
+
+        tblHoaDon.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                int row = tblHoaDon.getSelectedRow();
+                if (row != -1 && row < dsHoaDon.size()) {
+                    HoaDon hd = dsHoaDon.get(row);
+                    btnXacNhanKhachTT.setVisible("Chờ xác nhận".equalsIgnoreCase(hd.getTrangThaiThanhToan()));
+                } else {
+                    btnXacNhanKhachTT.setVisible(false);
+                }
+            }
+        });
 
         btnLapHoaDon.addActionListener(e -> {
             JTextField txtMaHD = new JTextField("INV" + (dsHoaDon.size() + 1));
@@ -484,58 +671,6 @@ public class TrangChuFrame extends JFrame {
             }
         });
 
-        btnGhiNhanTT.addActionListener(e -> {
-            int row = tblHoaDon.getSelectedRow();
-            if (row == -1) {
-                JOptionPane.showMessageDialog(this, "Vui lòng chọn một hóa đơn trên bảng để ghi nhận thanh toán!");
-                return;
-            }
-
-            HoaDon hd = dsHoaDon.get(row);
-            if ("Đã thanh toán".equalsIgnoreCase(hd.getTrangThaiThanhToan())) {
-                JOptionPane.showMessageDialog(this, "Hóa đơn " + hd.getMaHoaDon() + " đã được thanh toán đủ!");
-                return;
-            }
-            if ("Chờ xác nhận".equalsIgnoreCase(hd.getTrangThaiThanhToan())) {
-                JOptionPane.showMessageDialog(this, "Hóa đơn này đang chờ duyệt từ khách thuê. Vui lòng bấm nút 'Chờ Xác Nhận'!");
-                return;
-            }
-
-            double conNo = hd.getTongTien() - hd.getDaThanhToan();
-            JTextField txtSoTien = new JTextField(String.valueOf((long) conNo));
-            JComboBox<String> cbHinhThuc = new JComboBox<>(new String[]{"Tiền mặt", "Chuyển khoản", "VietQR"});
-
-            Object[] fields = {
-                    "Mã hóa đơn: " + hd.getMaHoaDon() + " (Phòng " + hd.getMaPhong() + " - Tháng " + hd.getThangNam() + ")",
-                    "Số tiền còn nợ: " + df.format(conNo),
-                    "Số tiền khách nộp (VNĐ):", txtSoTien,
-                    "Hình thức thanh toán:", cbHinhThuc
-            };
-
-            if (JOptionPane.showConfirmDialog(this, fields, "Ghi Nhận Thanh Toán Trực Tiếp", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
-                try {
-                    double soTienTra = Double.parseDouble(txtSoTien.getText().trim());
-                    if (soTienTra <= 0 || soTienTra > conNo) {
-                        throw new NgoaiLeNhapLieu("Số tiền nộp phải lớn hơn 0 và không vượt quá " + df.format(conNo) + "!");
-                    }
-
-                    String maGD = "GD" + (System.currentTimeMillis() % 100000);
-                    String hinhThuc = cbHinhThuc.getSelectedItem().toString();
-
-                    if (NghiepVuDAO.ghiNhanThanhToan(maGD, hd.getMaHoaDon(), soTienTra, hinhThuc)) {
-                        JOptionPane.showMessageDialog(this, "Đã ghi nhận thanh toán " + df.format(soTienTra) + " cho hóa đơn " + hd.getMaHoaDon() + "!");
-                        taiToanBoDuLieu();
-                    } else {
-                        JOptionPane.showMessageDialog(this, "Ghi nhận thanh toán thất bại!", "Lỗi", JOptionPane.ERROR_MESSAGE);
-                    }
-                } catch (NgoaiLeNhapLieu ex) {
-                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Lỗi nhập liệu", JOptionPane.ERROR_MESSAGE);
-                } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(this, "Vui lòng nhập số tiền hợp lệ!");
-                }
-            }
-        });
-
         btnXacNhanKhachTT.addActionListener(e -> {
             int row = tblHoaDon.getSelectedRow();
             if (row == -1) {
@@ -548,16 +683,59 @@ public class TrangChuFrame extends JFrame {
                 return;
             }
 
-            int confirm = JOptionPane.showConfirmDialog(this,
-                    "Xác nhận đã nhận được tiền thanh toán từ khách cho hóa đơn " + hd.getMaHoaDon() + " (Phòng " + hd.getMaPhong() + ")?",
-                    "Duyệt Thanh Toán Của Khách", JOptionPane.YES_NO_OPTION);
+            try {
+                double[] info = NghiepVuDAO.layThongTinKiemTraThanhToan(hd.getMaHoaDon());
+                if (info == null || info[2] <= 0) {
+                    JOptionPane.showMessageDialog(this, "Không tìm thấy giao dịch chờ xác nhận cho hóa đơn này!");
+                    return;
+                }
 
-            if (confirm == JOptionPane.YES_OPTION) {
-                if (NghiepVuDAO.chuTroXacNhanThanhToan(hd.getMaHoaDon())) {
+                String noiDung = String.format(
+                        "Mã hóa đơn: %s (Phòng %s)\n" +
+                                "Khách đã chuyển: %s / Tổng hóa đơn: %s\n" +
+                                "Đã thanh toán (đã duyệt trước đó): %s\n\n" +
+                                "Bấm 'Xác nhận' nếu bạn đã kiểm tra và nhận được tiền:",
+                        hd.getMaHoaDon(), hd.getMaPhong(),
+                        df.format(info[2]), df.format(info[0]),
+                        df.format(info[1])
+                );
+
+                Object[] options = {"Xác nhận", "Đóng"};
+                int chon = JOptionPane.showOptionDialog(
+                        this,
+                        noiDung,
+                        "Kiểm Tra Thanh Toán",
+                        JOptionPane.YES_NO_OPTION,
+                        JOptionPane.INFORMATION_MESSAGE,
+                        null,
+                        options,
+                        options[0]
+                );
+
+                if (chon == JOptionPane.YES_OPTION) {
+                    NghiepVuDAO.adminXacNhanThanhToan(hd.getMaHoaDon());
                     JOptionPane.showMessageDialog(this, "Đã xác nhận thanh toán thành công cho hóa đơn " + hd.getMaHoaDon() + "!");
                     taiToanBoDuLieu();
-                } else {
-                    JOptionPane.showMessageDialog(this, "Lỗi xác nhận thanh toán!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                }
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, "Lỗi kiểm tra thanh toán: " + ex.getMessage(), "Lỗi", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+
+        btnXoaHoaDon.addActionListener(e -> {
+            int row = tblHoaDon.getSelectedRow();
+            if (row == -1) {
+                JOptionPane.showMessageDialog(this, "Vui lòng chọn hóa đơn cần xóa!");
+                return;
+            }
+            HoaDon hd = dsHoaDon.get(row);
+            if (JOptionPane.showConfirmDialog(this, "Xóa hóa đơn " + hd.getMaHoaDon() + "?", "Xác nhận", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+                try {
+                    NghiepVuDAO.xoaDuLieuCoDieuKien("sp_XoaHoaDon", hd.getMaHoaDon());
+                    JOptionPane.showMessageDialog(this, "Đã xóa hóa đơn " + hd.getMaHoaDon() + "!");
+                    taiToanBoDuLieu();
+                } catch (SQLException ex) {
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Không thể xóa hóa đơn", JOptionPane.WARNING_MESSAGE);
                 }
             }
         });
@@ -626,11 +804,7 @@ public class TrangChuFrame extends JFrame {
 
         modelHoaDon.setRowCount(0);
         double tongDoanhThu = 0, tongCongNo = 0;
-        int soHoaDonChoXacNhan = 0;
         for (HoaDon hd : dsHoaDon) {
-            if ("Chờ xác nhận".equalsIgnoreCase(hd.getTrangThaiThanhToan())) {
-                soHoaDonChoXacNhan++;
-            }
             modelHoaDon.addRow(new Object[]{
                     hd.getMaHoaDon(), hd.getMaPhong(), hd.getThangNam(),
                     df.format(hd.getTienPhong()), df.format(hd.getTienDien()), df.format(hd.getTienNuoc()),
@@ -642,12 +816,7 @@ public class TrangChuFrame extends JFrame {
         }
 
         if (btnXacNhanKhachTT != null) {
-            if (soHoaDonChoXacNhan > 0) {
-                btnXacNhanKhachTT.setText("Chờ Xác Nhận (" + soHoaDonChoXacNhan + ")");
-                btnXacNhanKhachTT.setVisible(true);
-            } else {
-                btnXacNhanKhachTT.setVisible(false);
-            }
+            btnXacNhanKhachTT.setVisible(false);
         }
 
         int tong = dsPhong.size();
