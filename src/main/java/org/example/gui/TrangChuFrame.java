@@ -17,18 +17,30 @@ import java.util.ArrayList;
 import java.util.Random;
 
 public class TrangChuFrame extends JFrame {
+
+    // ==================== KHAI BÁO BIẾN: ĐỨC ANH ====================
     private TaiKhoan taiKhoanHienTai;
     private DecimalFormat df = new DecimalFormat("#,### VNĐ");
-
-    private DefaultTableModel modelPhong, modelHopDong, modelDienNuoc, modelHoaDon;
-    private JTable tblPhong, tblHopDong, tblDienNuoc, tblHoaDon;
+    private DefaultTableModel modelPhong;
+    private JTable tblPhong;
     private ArrayList<PhongTro> dsPhong = new ArrayList<>();
+    private JLabel lblTongPhong, lblPhongTrong, lblTyLeLapDay, lblDoanhThu, lblCongNo;
+
+    // ==================== KHAI BÁO BIẾN: THUẬN ====================
+    private DefaultTableModel modelHopDong;
+    private JTable tblHopDong;
     private ArrayList<HopDong> dsHopDong = new ArrayList<>();
+
+    // ==================== KHAI BÁO BIẾN: VIỆT ====================
+    private DefaultTableModel modelDienNuoc, modelHoaDon;
+    private JTable tblDienNuoc, tblHoaDon;
     private ArrayList<ChiSoDienNuoc> dsDienNuoc = new ArrayList<>();
     private ArrayList<HoaDon> dsHoaDon = new ArrayList<>();
-
     private JButton btnXacNhanKhachTT;
-    private JLabel lblTongPhong, lblPhongTrong, lblTyLeLapDay, lblDoanhThu, lblCongNo;
+
+    // =========================================================================
+    // PHẦN 1: ĐỨC ANH - KHUNG CHÍNH, TAB 1 (PHÒNG KTX) & TAB 5 (THỐNG KÊ)
+    // =========================================================================
 
     public TrangChuFrame(TaiKhoan tk) {
         this.taiKhoanHienTai = tk;
@@ -159,6 +171,44 @@ public class TrangChuFrame extends JFrame {
         btnTaiLai.addActionListener(e -> taiToanBoDuLieu());
         return panel;
     }
+
+    private JPanel taoTabThongKe() {
+        JPanel panel = new JPanel(new GridLayout(6, 1, 15, 15));
+        panel.setBorder(BorderFactory.createEmptyBorder(30, 50, 30, 50));
+
+        Font fTitle = new Font("Arial", Font.BOLD, 20);
+        Font fStat = new Font("Arial", Font.PLAIN, 16);
+
+        JLabel lblHeader = new JLabel("BÁO CÁO TỔNG QUAN HOẠT ĐỘNG KTX", SwingConstants.CENTER);
+        lblHeader.setFont(fTitle);
+        lblHeader.setForeground(new Color(0, 102, 204));
+
+        lblTongPhong = new JLabel();
+        lblTongPhong.setFont(fStat);
+        lblPhongTrong = new JLabel();
+        lblPhongTrong.setFont(fStat);
+        lblTyLeLapDay = new JLabel();
+        lblTyLeLapDay.setFont(fStat);
+        lblDoanhThu = new JLabel();
+        lblDoanhThu.setFont(fStat);
+        lblDoanhThu.setForeground(new Color(0, 153, 51));
+        lblCongNo = new JLabel();
+        lblCongNo.setFont(fStat);
+        lblCongNo.setForeground(Color.RED);
+
+        panel.add(lblHeader);
+        panel.add(lblTongPhong);
+        panel.add(lblPhongTrong);
+        panel.add(lblTyLeLapDay);
+        panel.add(lblDoanhThu);
+        panel.add(lblCongNo);
+
+        return panel;
+    }
+
+    // =========================================================================
+    // PHẦN 2: THUẬN - TAB 2 (KHÁCH THUÊ & HỢP ĐỒNG)
+    // =========================================================================
 
     private JPanel taoTabHopDong() {
         JPanel panel = new JPanel(new BorderLayout());
@@ -466,6 +516,10 @@ public class TrangChuFrame extends JFrame {
         return panel;
     }
 
+    // =========================================================================
+    // PHẦN 3: VIỆT - TAB 3 (ĐIỆN NƯỚC & IoT) & TAB 4 (HÓA ĐƠN & THANH TOÁN)
+    // =========================================================================
+
     private JPanel taoTabDienNuoc() {
         JPanel panel = new JPanel(new BorderLayout());
         modelDienNuoc = new DefaultTableModel(new String[]{"Mã CS", "Mã Phòng", "Tháng/Năm", "Điện Cũ", "Điện Mới", "Tiêu Thụ Điện", "Nước Cũ", "Nước Mới", "Tiêu Thụ Nước"}, 0) {
@@ -744,39 +798,9 @@ public class TrangChuFrame extends JFrame {
         return panel;
     }
 
-    private JPanel taoTabThongKe() {
-        JPanel panel = new JPanel(new GridLayout(6, 1, 15, 15));
-        panel.setBorder(BorderFactory.createEmptyBorder(30, 50, 30, 50));
-
-        Font fTitle = new Font("Arial", Font.BOLD, 20);
-        Font fStat = new Font("Arial", Font.PLAIN, 16);
-
-        JLabel lblHeader = new JLabel("BÁO CÁO TỔNG QUAN HOẠT ĐỘNG KTX", SwingConstants.CENTER);
-        lblHeader.setFont(fTitle);
-        lblHeader.setForeground(new Color(0, 102, 204));
-
-        lblTongPhong = new JLabel();
-        lblTongPhong.setFont(fStat);
-        lblPhongTrong = new JLabel();
-        lblPhongTrong.setFont(fStat);
-        lblTyLeLapDay = new JLabel();
-        lblTyLeLapDay.setFont(fStat);
-        lblDoanhThu = new JLabel();
-        lblDoanhThu.setFont(fStat);
-        lblDoanhThu.setForeground(new Color(0, 153, 51));
-        lblCongNo = new JLabel();
-        lblCongNo.setFont(fStat);
-        lblCongNo.setForeground(Color.RED);
-
-        panel.add(lblHeader);
-        panel.add(lblTongPhong);
-        panel.add(lblPhongTrong);
-        panel.add(lblTyLeLapDay);
-        panel.add(lblDoanhThu);
-        panel.add(lblCongNo);
-
-        return panel;
-    }
+    // =========================================================================
+    // PHẦN CHUNG: TẢI DỮ LIỆU LÊN CÁC BẢNG & CẬP NHẬT THỐNG KÊ
+    // =========================================================================
 
     public void taiToanBoDuLieu() {
         dsPhong = PhongTroDAO.layDanhSachPhong();
@@ -784,6 +808,7 @@ public class TrangChuFrame extends JFrame {
         dsDienNuoc = NghiepVuDAO.layDanhSachChiSo();
         dsHoaDon = NghiepVuDAO.layDanhSachHoaDon();
 
+        // --- ĐỨC ANH (Bảng Phòng) ---
         modelPhong.setRowCount(0);
         int soPhongTrong = 0, soPhongThue = 0;
         for (PhongTro p : dsPhong) {
@@ -792,11 +817,13 @@ public class TrangChuFrame extends JFrame {
             if ("Đang thuê".equals(p.getTrangThai())) soPhongThue++;
         }
 
+        // --- THUẬN (Bảng Hợp Đồng) ---
         modelHopDong.setRowCount(0);
         for (HopDong h : dsHopDong) {
             modelHopDong.addRow(new Object[]{h.getMaHopDong(), h.getMaPhong(), h.getMaKhach(), h.getNgayBatDau(), h.getNgayKetThuc(), df.format(h.getTienCoc()), h.getTrangThai()});
         }
 
+        // --- VIỆT (Bảng Điện Nước & Bảng Hóa Đơn) ---
         modelDienNuoc.setRowCount(0);
         for (ChiSoDienNuoc c : dsDienNuoc) {
             modelDienNuoc.addRow(new Object[]{c.getMaChiSo(), c.getMaPhong(), c.getThangNam(), c.getChiSoDienCu(), c.getChiSoDienMoi(), c.tinhLuongDienTieuThu() + " kWh", c.getChiSoNuocCu(), c.getChiSoNuocMoi(), c.tinhLuongNuocTieuThu() + " m3"});
@@ -819,6 +846,7 @@ public class TrangChuFrame extends JFrame {
             btnXacNhanKhachTT.setVisible(false);
         }
 
+        // --- ĐỨC ANH (Hiển thị Thống Kê Tab 5) ---
         int tong = dsPhong.size();
         double tyLe = (tong == 0) ? 0 : ((double) soPhongThue / tong) * 100;
         lblTongPhong.setText("• Tổng số phòng trong ký túc xá: " + tong + " phòng");
