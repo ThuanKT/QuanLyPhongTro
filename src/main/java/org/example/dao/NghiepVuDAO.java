@@ -1,5 +1,7 @@
 package org.example.dao;
-
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import org.example.Main;
 import org.example.model.*;
 
@@ -585,5 +587,34 @@ public class NghiepVuDAO {
             return "Lỗi SQL: " + e.getMessage();
         }
         return "Cập nhật mật khẩu thất bại!";
+    }
+    public static String kiemTraThangTrongHopDong(String maPhong, String thangNam) {
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("MM/yyyy");
+        YearMonth ymNhap;
+        try {
+            ymNhap = YearMonth.parse(thangNam, fmt);
+        } catch (DateTimeParseException e) {
+            return "Tháng/Năm phải đúng định dạng MM/yyyy (ví dụ: 07/2027)!";
+        }
+
+        String sql = "SELECT TOP 1 NgayBatDau, NgayKetThuc FROM HopDong WHERE MaPhong = ? AND TrangThai = N'Hiệu lực'";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, maPhong);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return "Phòng " + maPhong + " hiện chưa có hợp đồng đang hiệu lực!";
+                }
+                YearMonth ymBD = YearMonth.from(rs.getDate("NgayBatDau").toLocalDate());
+                YearMonth ymKT = YearMonth.from(rs.getDate("NgayKetThuc").toLocalDate());
+                if (ymNhap.isBefore(ymBD) || ymNhap.isAfter(ymKT)) {
+                    return "Tháng " + thangNam + " nằm ngoài thời hạn hợp đồng (" + ymBD.format(fmt) + " - " + ymKT.format(fmt) + ")!";
+                }
+                return "OK";
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return "Lỗi kiểm tra thời hạn hợp đồng!";
+        }
     }
 }

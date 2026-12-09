@@ -8,8 +8,6 @@ import org.example.model.*;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.sql.Date;
 import java.sql.SQLException;
 import java.text.DecimalFormat;
@@ -555,6 +553,11 @@ public class TrangChuFrame extends JFrame {
                         throw new NgoaiLeNhapLieu("Vui lòng nhập đầy đủ Mã chỉ số, Mã phòng và Tháng/Năm!");
                     }
 
+                    String kqThoiHan = NghiepVuDAO.kiemTraThangTrongHopDong(maPhong, thang);
+                    if (!"OK".equals(kqThoiHan)) {
+                        throw new NgoaiLeNhapLieu(kqThoiHan);
+                    }
+
                     if (NghiepVuDAO.daCoChiSoThang(maPhong, thang)) {
                         throw new NgoaiLeNhapLieu("Phòng " + maPhong + " đã có chỉ số điện nước kỳ " + thang + ", không thể nhập thêm!");
                     }
@@ -605,6 +608,12 @@ public class TrangChuFrame extends JFrame {
             if (thangInput == null || thangInput.trim().isEmpty()) return;
             String thang = thangInput.trim();
 
+            String kqThoiHan = NghiepVuDAO.kiemTraThangTrongHopDong(maPhong, thang);
+            if (!"OK".equals(kqThoiHan)) {
+                JOptionPane.showMessageDialog(this, kqThoiHan, "Tháng không hợp lệ", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
             if (NghiepVuDAO.daCoChiSoThang(maPhong, thang)) {
                 JOptionPane.showMessageDialog(
                         this,
@@ -633,7 +642,7 @@ public class TrangChuFrame extends JFrame {
 
             double dienMoi = dienCu + 80 + rand.nextInt(70);
             double nuocMoi = nuocCu + 5 + rand.nextInt(8);
-            ChiSoDienNuoc csIoT = new ChiSoDienNuoc("IOT" + System.currentTimeMillis() % 10000, maPhong, thang.trim(), dienCu, dienMoi, nuocCu, nuocMoi, null);
+            ChiSoDienNuoc csIoT = new ChiSoDienNuoc("IOT" + System.currentTimeMillis() % 10000, maPhong, thang, dienCu, dienMoi, nuocCu, nuocMoi, null);
             if (NghiepVuDAO.luuChiSoDienNuoc(csIoT)) {
                 JOptionPane.showMessageDialog(this, "HTTP 200 OK / ACK!\nĐã nhận dữ liệu từ công tơ IoT phòng " + maPhong + ":\n- Điện mới: " + dienMoi + " kWh\n- Nước mới: " + nuocMoi + " m3");
                 taiToanBoDuLieu();
