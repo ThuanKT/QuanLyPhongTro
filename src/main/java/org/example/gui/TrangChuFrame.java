@@ -388,14 +388,6 @@ public class TrangChuFrame extends JFrame {
                     return;
                 }
                 CapTaiKhoanDialog dialog = new CapTaiKhoanDialog(this, hd.getMaKhach(), tenKhach, hd.getMaPhong());
-                dialog.addWindowListener(new WindowAdapter() {
-                    @Override
-                    public void windowClosed(WindowEvent windowEvent) {
-                        if (NghiepVuDAO.layTenDangNhapTheoKhach(hd.getMaKhach()) != null) {
-                            btnCapTaiKhoan.setText("Cấp Lại Mật Khẩu");
-                        }
-                    }
-                });
                 dialog.setVisible(true);
                 if (NghiepVuDAO.layTenDangNhapTheoKhach(hd.getMaKhach()) != null) {
                     btnCapTaiKhoan.setText("Cấp Lại Mật Khẩu");
@@ -556,11 +548,15 @@ public class TrangChuFrame extends JFrame {
             if (JOptionPane.showConfirmDialog(this, fields, "Ghi Chỉ Số Điện Nước", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
                 try {
                     String maCS = txtMaCS.getText().trim();
-                    String maPhong = txtPhong.getText().trim();
+                    String maPhong = txtPhong.getText().trim().toUpperCase();
                     String thang = txtThang.getText().trim();
 
                     if (maCS.isEmpty() || maPhong.isEmpty() || thang.isEmpty()) {
                         throw new NgoaiLeNhapLieu("Vui lòng nhập đầy đủ Mã chỉ số, Mã phòng và Tháng/Năm!");
+                    }
+
+                    if (NghiepVuDAO.daCoChiSoThang(maPhong, thang)) {
+                        throw new NgoaiLeNhapLieu("Phòng " + maPhong + " đã có chỉ số điện nước kỳ " + thang + ", không thể nhập thêm!");
                     }
 
                     double dCu = Double.parseDouble(txtDienCu.getText().trim());
@@ -605,8 +601,19 @@ public class TrangChuFrame extends JFrame {
                 return;
             }
 
-            String thang = JOptionPane.showInputDialog(this, "Nhập kỳ tháng/năm (MM/yyyy):");
-            if (thang == null || thang.trim().isEmpty()) return;
+            String thangInput = JOptionPane.showInputDialog(this, "Nhập kỳ tháng/năm (MM/yyyy):");
+            if (thangInput == null || thangInput.trim().isEmpty()) return;
+            String thang = thangInput.trim();
+
+            if (NghiepVuDAO.daCoChiSoThang(maPhong, thang)) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Phòng " + maPhong + " đã có chỉ số điện nước kỳ " + thang + " (đã nhập tay hoặc đồng bộ IoT)!\nKhông thể đồng bộ IoT lại.",
+                        "Đã tồn tại chỉ số",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
 
             Random rand = new Random();
             double dienCu = 1320, nuocCu = 52;

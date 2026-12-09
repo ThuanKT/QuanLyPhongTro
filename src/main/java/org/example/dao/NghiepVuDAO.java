@@ -315,7 +315,25 @@ public class NghiepVuDAO {
         return list;
     }
 
+    public static boolean daCoChiSoThang(String maPhong, String thangNam) {
+        String sql = "SELECT COUNT(1) FROM ChiSoDienNuoc WHERE MaPhong = ? AND ThangNam = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, maPhong);
+            ps.setString(2, thangNam);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
     public static boolean luuChiSoDienNuoc(ChiSoDienNuoc cs) {
+        if (daCoChiSoThang(cs.getMaPhong(), cs.getThangNam())) {
+            return false;
+        }
         String sql = "INSERT INTO ChiSoDienNuoc VALUES (?, ?, ?, ?, ?, ?, ?, GETDATE())";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
